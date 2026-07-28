@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Painel de Concluintes · UNICEPLAC</title>
+  <meta name="description" content="Painel interativo de concluintes da UNICEPLAC no período de 2023/1 a 2025/2, com ranking, Pareto, distribuição e estatísticas de concentração.">
+  <meta name="theme-color" content="#02744f">
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="icon" href="assets/logo-vertical.png">
+  <link rel="stylesheet" href="css/style.css">
+  <script defer src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js"></script>
+  <script defer src="js/app.js"></script>
+</head>
+<body>
+  <div class="loader" id="loader" role="status" aria-live="polite">
+    <div class="loader-card">
+      <div class="spinner" aria-hidden="true"></div>
+      <strong>Preparando o painel</strong>
+      <span>Leitura e consolidação da planilha...</span>
+    </div>
+  </div>
+
+  <header class="topbar">
+    <div class="shell topbar-inner">
+      <a class="brand" href="#inicio" aria-label="Ir ao início do painel">
+        <img src="assets/logo-horizontal.png" alt="UNICEPLAC">
+      </a>
+      <div class="topbar-meta">
+        <span>Painel acadêmico</span>
+        <strong>2023/1–2025/2</strong>
+      </div>
+    </div>
+  </header>
+
+  <main id="inicio">
+    <section class="hero">
+      <div class="shell hero-grid">
+        <div>
+          <div class="eyebrow">Resultados acadêmicos</div>
+          <h1>Painel de Concluintes</h1>
+          <p>Uma leitura sintética da distribuição de concluintes por curso, com visão consolidada, análise de concentração e detalhamento por código.</p>
+          <div class="hero-actions">
+            <button class="button button-primary" id="btn-load-file" type="button">
+              <span aria-hidden="true">↥</span> Carregar outra planilha
+            </button>
+            <button class="button button-ghost" id="btn-export" type="button">
+              <span aria-hidden="true">↓</span> Exportar dados filtrados
+            </button>
+            <input id="file-input" type="file" accept=".xlsx,.xls,.xlsb,.csv" hidden>
+          </div>
+        </div>
+        <aside class="hero-summary" aria-label="Resumo da fonte">
+          <span class="summary-label">Fonte atual</span>
+          <strong id="source-name">dados.xlsx</strong>
+          <p id="source-note">Arquivo agregado de alunos concluídos.</p>
+          <div class="summary-badge"><span></span> Processamento local no navegador</div>
+        </aside>
+      </div>
+    </section>
+
+    <div class="shell">
+      <div class="notice" id="notice" hidden></div>
+
+      <section class="filters" aria-label="Filtros do painel">
+        <div class="filter-field">
+          <label for="view-mode">Visão dos dados</label>
+          <select id="view-mode">
+            <option value="grouped">Cursos consolidados</option>
+            <option value="codes">Códigos de curso</option>
+          </select>
+        </div>
+        <div class="filter-field">
+          <label for="status-filter">Volume de concluintes</label>
+          <select id="status-filter">
+            <option value="all">Todos os cursos</option>
+            <option value="active">Somente com concluintes</option>
+            <option value="zero">Somente sem concluintes</option>
+          </select>
+        </div>
+        <div class="filter-field filter-search">
+          <label for="course-search">Buscar curso ou código</label>
+          <input id="course-search" type="search" placeholder="Ex.: Medicina, Direito, 41..." autocomplete="off">
+        </div>
+        <button class="button button-small" id="btn-reset" type="button">Limpar filtros</button>
+        <div class="filter-result" id="filter-result">—</div>
+      </section>
+
+      <section class="kpi-grid" aria-label="Indicadores principais">
+        <article class="kpi kpi-green">
+          <div class="kpi-icon" aria-hidden="true">Σ</div>
+          <div><span>Total de concluintes</span><strong id="kpi-total">—</strong><small>Soma no recorte atual</small></div>
+        </article>
+        <article class="kpi kpi-orange">
+          <div class="kpi-icon" aria-hidden="true">●</div>
+          <div><span>Cursos com concluintes</span><strong id="kpi-active">—</strong><small id="kpi-active-sub">—</small></div>
+        </article>
+        <article class="kpi kpi-purple">
+          <div class="kpi-icon" aria-hidden="true">M</div>
+          <div><span>Mediana por curso ativo</span><strong id="kpi-median">—</strong><small id="kpi-mean-sub">—</small></div>
+        </article>
+        <article class="kpi kpi-blue">
+          <div class="kpi-icon" aria-hidden="true">1º</div>
+          <div><span>Maior volume</span><strong id="kpi-top">—</strong><small id="kpi-top-sub">—</small></div>
+        </article>
+        <article class="kpi kpi-teal">
+          <div class="kpi-icon" aria-hidden="true">5</div>
+          <div><span>Participação do Top 5</span><strong id="kpi-top5">—</strong><small>Concentração nos cinco maiores</small></div>
+        </article>
+        <article class="kpi kpi-rose">
+          <div class="kpi-icon" aria-hidden="true">80%</div>
+          <div><span>Cursos para atingir 80%</span><strong id="kpi-pareto">—</strong><small id="kpi-pareto-sub">—</small></div>
+        </article>
+      </section>
+
+      <section class="section" id="visao-geral">
+        <div class="section-heading">
+          <div><span class="eyebrow">Visão geral</span><h2>Quem concentra os concluintes?</h2></div>
+          <p>Barras horizontais favorecem a comparação entre muitos cursos; o Pareto combina valores decrescentes e percentual acumulado.</p>
+        </div>
+
+        <div class="grid grid-2-1">
+          <article class="card">
+            <header class="card-header">
+              <div><h3>Ranking de concluintes</h3><p>Ordenação decrescente dos cursos com registros.</p></div>
+              <label class="inline-control">Exibir
+                <select id="ranking-limit">
+                  <option value="10">Top 10</option>
+                  <option value="15" selected>Top 15</option>
+                  <option value="999">Todos</option>
+                </select>
+              </label>
+            </header>
+            <div class="card-body chart-wrap chart-tall"><canvas id="ranking-chart"></canvas></div>
+          </article>
+
+          <article class="card">
+            <header class="card-header"><div><h3>Participação dos maiores cursos</h3><p>Top 5 individualizado e demais cursos agrupados.</p></div></header>
+            <div class="card-body chart-wrap chart-medium"><canvas id="share-chart"></canvas></div>
+            <div class="metric-strip" id="share-metrics"></div>
+          </article>
+        </div>
+
+        <article class="card card-wide">
+          <header class="card-header"><div><h3>Análise de Pareto</h3><p>As barras mostram concluintes; a linha mostra a participação acumulada e o marco de 80%.</p></div></header>
+          <div class="card-body chart-wrap chart-pareto"><canvas id="pareto-chart"></canvas></div>
+        </article>
+      </section>
+
+      <section class="section" id="distribuicao">
+        <div class="section-heading">
+          <div><span class="eyebrow">Distribuição e concentração</span><h2>O volume está equilibrado entre os cursos?</h2></div>
+          <p>O histograma resume as faixas de tamanho. A curva de Lorenz e o índice de Gini sintetizam a concentração.</p>
+        </div>
+
+        <div class="grid grid-2">
+          <article class="card">
+            <header class="card-header"><div><h3>Distribuição por faixa de concluintes</h3><p>Quantidade de cursos em cada intervalo.</p></div></header>
+            <div class="card-body chart-wrap chart-medium"><canvas id="distribution-chart"></canvas></div>
+          </article>
+          <article class="card">
+            <header class="card-header"><div><h3>Curva de concentração</h3><p>Quanto mais distante da linha de igualdade, maior a concentração.</p></div></header>
+            <div class="card-body chart-wrap chart-medium"><canvas id="lorenz-chart"></canvas></div>
+          </article>
+        </div>
+
+        <div class="insight-grid" id="insight-grid" aria-live="polite"></div>
+      </section>
+
+      <section class="section" id="dados">
+        <div class="section-heading section-heading-table">
+          <div><span class="eyebrow">Detalhamento</span><h2>Dados por curso</h2></div>
+          <p>Clique nos cabeçalhos para ordenar. A participação e o acumulado consideram o recorte filtrado.</p>
+        </div>
+        <article class="card">
+          <div class="table-summary" id="table-summary">—</div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th data-sort="rank">Pos.</th>
+                  <th data-sort="codes">Código(s)</th>
+                  <th data-sort="name">Curso</th>
+                  <th class="num" data-sort="count">Concluintes</th>
+                  <th class="num" data-sort="share">Participação</th>
+                  <th class="num" data-sort="cumulative">Acumulado</th>
+                  <th data-sort="band">Faixa</th>
+                </tr>
+              </thead>
+              <tbody id="data-body"></tbody>
+            </table>
+          </div>
+        </article>
+      </section>
+
+      <section class="methodology">
+        <div>
+          <span class="eyebrow">Metodologia</span>
+          <h2>Como o painel trata a planilha</h2>
+        </div>
+        <div class="method-grid">
+          <article><strong>Leitura robusta</strong><p>O código localiza automaticamente as colunas de código, nome e concluídos, mesmo na estrutura de tabela dinâmica do arquivo.</p></article>
+          <article><strong>Consolidação</strong><p>A visão padrão soma denominações repetidas sob códigos diferentes. A visão por código preserva cada linha original.</p></article>
+          <article><strong>Zeros preservados</strong><p>Cursos sem concluintes permanecem na análise e podem ser isolados pelo filtro de volume.</p></article>
+          <article><strong>Estatísticas</strong><p>Mediana, média, quartis, desvio-padrão, coeficiente de variação, Pareto e Gini são recalculados após cada filtro.</p></article>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer>
+    <div class="shell footer-inner">
+      <img src="assets/logo-vertical-branca.png" alt="UNICEPLAC">
+      <div><strong>Painel de Concluintes</strong><p>Dashboard estático, sem backend. Os dados são processados somente no navegador do usuário.</p></div>
+      <span>Atualização do painel: julho de 2026</span>
+    </div>
+  </footer>
+</body>
+</html>
